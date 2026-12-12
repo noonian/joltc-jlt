@@ -22,8 +22,9 @@ Three parts:
   and every moving body's transform in one call. [The shim](#the-shim)
   below says why and what it costs. `joltc.shim/available?` says whether
   the shim that was built is the one this source expects.
-- The native build: `native/build.sh` and the `:jolt/native` declaration
-  in `deps.edn` that tells the runtime where its output is.
+- The native build: `native/build.sh` (`native/build.ps1` on Windows) and
+  the `:jolt/native` declaration in `deps.edn` that tells the runtime
+  where its output is.
 
 This is the raw C API under its own names (`JPH_PhysicsSystem_Create`,
 `JPH_BodyInterface_AddImpulse`), not a Clojure-shaped physics library.
@@ -35,7 +36,10 @@ what the functions do.
 Nothing third-party is committed here. The `native` task fetches joltc at the
 commit pinned in `native/build.sh` (joltc fetches Jolt Physics itself
 through CMake), builds `libjoltc` and the shim into `native/lib`, and keeps the
-checkout for rebuilds and for regenerating the binding.
+checkout for rebuilds and for regenerating the binding. On Windows it runs
+`native/build.ps1`, its twin in PowerShell at the same pin: CMake with
+Ninja and LLVM's clang targeting MSVC, into `joltc.dll` and
+`joltc_shim.dll`.
 
 ```sh
 jolt native                       # by hand: git, cmake and a C++ compiler; a few minutes the first time
@@ -57,7 +61,7 @@ built and run:
 |---|---|---|---|
 | macOS arm64 | extracted on the machine | `jolt native` | built, layout test passes, example runs |
 | Linux x86_64 | cross-extracted from macOS | `jolt native` should work as written; not yet run | no |
-| Windows x86_64 | cross-extracted from macOS | none: the build is a POSIX shell script and the shim uses pthreads | no |
+| Windows x86_64 | cross-extracted from macOS | `jolt native` (`native/build.ps1`: CMake with Ninja, LLVM's clang targeting MSVC) | built, layout test passes, example runs |
 
 On Linux, `jolt native && jolt test && jolt -M:gen --check` is the whole
 check, and a report of how it goes is welcome. Any other platform (Intel
@@ -302,7 +306,8 @@ reason you might outgrow it:
 - **Positions are floats**, as joltc is built here. A double precision
   build would have them narrowed.
 - **Rigid bodies only.** Soft bodies are not in the active list it reads.
-- **macOS and Linux**, for the pthread mutex.
+- **A pthread mutex, or on Windows a slim reader/writer lock**, around
+  the buffer the contact callbacks fill from Jolt's worker threads.
 
 If you need what it leaves out (contact filtering, every manifold point,
 64-bit user data), the pattern is the thing to keep: write the listener in

@@ -5,21 +5,21 @@
  ;; resolving a dependency's relative paths against its own deps.edn)
  :jolt/min-version "0.8.26"
  ;; libjoltc and the shim are built by the `native` task (native/build.sh,
- ;; which fetches joltc at a pinned commit; nothing third-party is
- ;; committed here). jolt runs it in this library's checkout the first time
+ ;; or native/build.ps1 on Windows, which fetch joltc at a pinned commit;
+ ;; nothing third-party is committed here). jolt runs it in this library's checkout the first time
  ;; a project requires one of its namespaces and the libraries are not
  ;; there, once for both, then opens them. The relative paths resolve
  ;; against this file, for a project that depends on this one too; the bare
  ;; names are for a shipped game, which carries the libraries beside its
- ;; binary. No :windows candidates: the build does not make them, and
- ;; without the key the platform's own search for joltc.dll and
- ;; joltc_shim.dll is what is tried.
+ ;; binary.
  :jolt/native [{:name "joltc" :build "native"
                 :darwin ["native/lib/libjoltc.dylib" "libjoltc.dylib"]
-                :linux ["native/lib/libjoltc.so" "libjoltc.so"]}
+                :linux ["native/lib/libjoltc.so" "libjoltc.so"]
+                :windows ["native/lib/joltc.dll" "joltc.dll"]}
                {:name "joltc_shim" :build "native"
                 :darwin ["native/lib/libjoltc_shim.dylib" "libjoltc_shim.dylib"]
-                :linux ["native/lib/libjoltc_shim.so" "libjoltc_shim.so"]}]
+                :linux ["native/lib/libjoltc_shim.so" "libjoltc_shim.so"]
+                :windows ["native/lib/joltc_shim.dll" "joltc_shim.dll"]}]
  :aliases {:test {:extra-paths ["test"]}
            :examples {:extra-paths ["examples"]}
            ;; the example with a window: raylib-jlt binds the system's
@@ -32,5 +32,10 @@
            ;; regenerate the bindings from the checkout the build made
            :gen {:extra-deps {io.github.noonian/jolt-bindgen {:git/sha "ee52050696e7d6e1be131d440fac898d283d07f0"}}
                  :main-opts ["-m" "noonian.jolt.bindgen.main" "gen/manifest.edn"]}}
- :tasks {native "sh native/build.sh"
+ ;; native/build.ps1 on Windows, where tasks run through cmd.exe and there
+ ;; is no sh; build.sh everywhere else
+ :tasks {native {:doc "build native/lib's joltc and shim (git, cmake and a C/C++ compiler)"
+                 :task (if (re-find #"^Windows" (System/getProperty "os.name"))
+                         (shell "powershell -NoProfile -ExecutionPolicy Bypass -File native/build.ps1")
+                         (shell "sh native/build.sh"))}
          test "jolt -A:test -e \"(require 'joltc.layout-test 'clojure.test) (clojure.test/run-tests 'joltc.layout-test)\""}}

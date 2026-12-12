@@ -1,6 +1,7 @@
 /* The joltc shim: the two things a per-frame physics loop cannot do well
    through the generated binding alone. Built by native/build.sh into
-   lib/libjoltc_shim.{dylib,so} next to libjoltc, declared with it under
+   lib/libjoltc_shim.{dylib,so} next to libjoltc (native/build.ps1, into
+   lib/joltc_shim.dll, on Windows), declared with it under
    :jolt/native in deps.edn, and bound in joltc.shim as the joltc_shim_*
    functions. The README's "The shim" section is the longer account; this
    comment is the contract.
@@ -73,13 +74,33 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <pthread.h>
 #include "joltc.h"
+
+/* A Windows DLL exports only what is marked, and MSVC's C runtime has no
+   pthreads: the contact buffer's lock is a slim reader/writer lock there,
+   which needs no destroying. Elsewhere, a pthread mutex. */
+#if defined(_WIN32)
+#  include <windows.h>
+#  define JOLTC_SHIM_API __declspec(dllexport)
+typedef SRWLOCK shim_lock;
+#  define shim_lock_init(l)    InitializeSRWLock(l)
+#  define shim_lock_destroy(l) ((void)(l))
+#  define shim_lock_take(l)    AcquireSRWLockExclusive(l)
+#  define shim_lock_give(l)    ReleaseSRWLockExclusive(l)
+#else
+#  include <pthread.h>
+#  define JOLTC_SHIM_API
+typedef pthread_mutex_t shim_lock;
+#  define shim_lock_init(l)    pthread_mutex_init(l, NULL)
+#  define shim_lock_destroy(l) pthread_mutex_destroy(l)
+#  define shim_lock_take(l)    pthread_mutex_lock(l)
+#  define shim_lock_give(l)    pthread_mutex_unlock(l)
+#endif
 
 /* The version of this contract: it goes up when a layout or a signature
    here changes. Also the one call that proves both libraries are loaded,
    since this one links libjoltc. */
-uint32_t joltc_shim_version(void)
+JOLTC_SHIM_API uint32_t joltc_shim_version(void)
 {
     return 1;
 }
@@ -92,7 +113,7 @@ uint32_t joltc_shim_version(void)
    max; when more bodies are active than max, the first max of the engine's
    active list are the ones read. Sleeping and static bodies are not active, and soft
    bodies are not rigid. */
-uint32_t joltc_shim_read_transforms(JPH_PhysicsSystem* system, JPH_BodyID* ids, float* out, uint32_t max)
+JOLTC_SHIM_API uint32_t joltc_shim_read_transforms(JPH_PhysicsSystem* system, JPH_BodyID* ids, float* out, uint32_t max)
 {
     uint32_t n = JPH_PhysicsSystem_GetNumActiveBodies(system, JPH_BodyType_Rigid);
     if (n > max) n = max;
@@ -113,7 +134,7 @@ uint32_t joltc_shim_read_transforms(JPH_PhysicsSystem* system, JPH_BodyID* ids, 
 /* The transforms of the bodies named in ids, active or not, in the order
    given: out must have room for 7 * count floats. Every id must be a live
    body. Returns count. */
-uint32_t joltc_shim_read_body_transforms(JPH_PhysicsSystem* system, const JPH_BodyID* ids, float* out, uint32_t count)
+JOLTC_SHIM_API uint32_t joltc_shim_read_body_transforms(JPH_PhysicsSystem* system, const JPH_BodyID* ids, float* out, uint32_t count)
 {
     JPH_BodyInterface* bi = JPH_PhysicsSystem_GetBodyInterfaceNoLock(system);
     for (uint32_t i = 0; i < count; i++) {
@@ -144,7 +165,7 @@ typedef struct joltc_shim_contact {
 } joltc_shim_contact;
 
 typedef struct joltc_shim_contacts {
-    pthread_mutex_t lock;
+    shim_lock lock;
     joltc_shim_contact* items;
     uint32_t count;
     uint32_t capacity;
@@ -154,13 +175,13 @@ typedef struct joltc_shim_contacts {
 
 static void push_contact(joltc_shim_contacts* c, const joltc_shim_contact* item)
 {
-    pthread_mutex_lock(&c->lock);
+    shim_lock_take(&c->lock);
     if (c->count < c->capacity) {
         c->items[c->count++] = *item;
     } else {
         c->dropped++;
     }
-    pthread_mutex_unlock(&c->lock);
+    shim_lock_give(&c->lock);
 }
 
 static JPH_ValidateResult on_validate(void* userData, const JPH_Body* body1, const JPH_Body* body2,
@@ -216,14 +237,14 @@ static JPH_ContactListener_Procs procs = { on_validate, on_added, on_persisted, 
    pointing joltc's process-wide listener procs at this file's (see "One
    listener per process" above). Returns NULL when out of memory. Destroy it
    with joltc_shim_contacts_destroy before the system is destroyed. */
-joltc_shim_contacts* joltc_shim_contacts_create(JPH_PhysicsSystem* system, uint32_t capacity)
+JOLTC_SHIM_API joltc_shim_contacts* joltc_shim_contacts_create(JPH_PhysicsSystem* system, uint32_t capacity)
 {
     joltc_shim_contacts* c = (joltc_shim_contacts*)calloc(1, sizeof(joltc_shim_contacts));
     if (!c) return NULL;
     c->items = (joltc_shim_contact*)calloc(capacity, sizeof(joltc_shim_contact));
     if (!c->items) { free(c); return NULL; }
     c->capacity = capacity;
-    pthread_mutex_init(&c->lock, NULL);
+    shim_lock_init(&c->lock);
     JPH_ContactListener_SetProcs(&procs);     /* the procs are shared by every listener */
     c->listener = JPH_ContactListener_Create(c);
     JPH_PhysicsSystem_SetContactListener(system, c->listener);
@@ -232,12 +253,12 @@ joltc_shim_contacts* joltc_shim_contacts_create(JPH_PhysicsSystem* system, uint3
 
 /* Take the listener off the system and free the buffer, with whatever was
    still in it. Not while the system is updating. A NULL buffer is ignored. */
-void joltc_shim_contacts_destroy(JPH_PhysicsSystem* system, joltc_shim_contacts* c)
+JOLTC_SHIM_API void joltc_shim_contacts_destroy(JPH_PhysicsSystem* system, joltc_shim_contacts* c)
 {
     if (!c) return;
     JPH_PhysicsSystem_SetContactListener(system, NULL);
     JPH_ContactListener_Destroy(c->listener);
-    pthread_mutex_destroy(&c->lock);
+    shim_lock_destroy(&c->lock);
     free(c->items);
     free(c);
 }
@@ -249,9 +270,9 @@ void joltc_shim_contacts_destroy(JPH_PhysicsSystem* system, joltc_shim_contacts*
    depth. The ids and user data are unsigned values in int32 slots: read
    them as uint32. Returns how many were copied, at most max; the rest stay
    buffered for the next call. */
-uint32_t joltc_shim_contacts_drain(joltc_shim_contacts* c, int32_t* ints, float* floats, uint32_t max)
+JOLTC_SHIM_API uint32_t joltc_shim_contacts_drain(joltc_shim_contacts* c, int32_t* ints, float* floats, uint32_t max)
 {
-    pthread_mutex_lock(&c->lock);
+    shim_lock_take(&c->lock);
     uint32_t n = c->count < max ? c->count : max;
     for (uint32_t i = 0; i < n; i++) {
         const joltc_shim_contact* e = &c->items[i];
@@ -266,17 +287,17 @@ uint32_t joltc_shim_contacts_drain(joltc_shim_contacts* c, int32_t* ints, float*
     }
     if (n < c->count) memmove(c->items, c->items + n, (c->count - n) * sizeof(joltc_shim_contact));
     c->count -= n;
-    pthread_mutex_unlock(&c->lock);
+    shim_lock_give(&c->lock);
     return n;
 }
 
 /* How many events were dropped because the buffer was full since this was
    last asked; asking resets the count. */
-uint32_t joltc_shim_contacts_dropped(joltc_shim_contacts* c)
+JOLTC_SHIM_API uint32_t joltc_shim_contacts_dropped(joltc_shim_contacts* c)
 {
-    pthread_mutex_lock(&c->lock);
+    shim_lock_take(&c->lock);
     uint32_t d = c->dropped;
     c->dropped = 0;
-    pthread_mutex_unlock(&c->lock);
+    shim_lock_give(&c->lock);
     return d;
 }

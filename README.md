@@ -347,6 +347,9 @@ Things the header does not say, found by using it:
   `malloc`. A joltc built some other way needs a lock around the moves.
   `JPH_PhysicsSystem_Update` uses the same allocator, and
   `JPH_PhysicsSystem_Update2` takes one of yours.
+- **Create and destroy systems under one lock.** joltc keeps every system
+  in a table without one, and doing either on several threads at once can
+  crash.
 - **Nothing in the binding is `:blocking`.** A call that takes long
   (`JPH_PhysicsSystem_Update` on a large world) holds every other
   runtime thread off the garbage collector until it returns.
@@ -364,4 +367,6 @@ jolt -M:gen --check   # extract this machine afresh and compare with what is com
 
 To move to another joltc: change `JOLTC_SHA` in `native/build.sh` and
 `:source-label` in the manifest, remove `native/joltc`, then
-`jolt native`, `jolt -M:gen` and `jolt test`.
+`jolt native`, `jolt -M:gen` and `jolt test`. After any change to
+`native/`, run `jolt native` in a checkout you already built: jolt builds
+a missing library, not a stale one.

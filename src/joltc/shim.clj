@@ -45,8 +45,9 @@
 (def contact-removed "The type of an event for a contact that ended." 2)
 
 (ffi/defcfn joltc_shim_version
-  "[] -> n. The version of the shim's contract, which goes up when one of
-  its layouts or signatures changes."
+  "[] -> n. The version of the native build, which goes up when one of the
+  shim's layouts or signatures changes, or libjoltc's build does in a way
+  callers rely on."
   "joltc_shim_version" [] :uint32)
 
 (ffi/defcfn joltc_shim_read_transforms
@@ -91,8 +92,9 @@
 ;;; ------------------------------------------------------------ availability
 
 (def shim-version
-  "The shim contract this namespace was written against."
-  1)
+  "The native build this namespace was written against: what
+  joltc_shim_version in native/joltc_shim.c returns."
+  2)
 
 (defn- loaded-shim-version
   "The loaded shim's version, or nil when it is not loaded. The shim links

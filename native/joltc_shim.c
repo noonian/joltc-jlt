@@ -97,12 +97,15 @@ typedef pthread_mutex_t shim_lock;
 #  define shim_lock_give(l)    pthread_mutex_unlock(l)
 #endif
 
-/* The version of this contract: it goes up when a layout or a signature
-   here changes. Also the one call that proves both libraries are loaded,
+/* The version of the native build: it goes up when a layout or a signature
+   here changes, and when build.sh changes libjoltc in a way callers rely
+   on, so that joltc.shim refuses libraries built before the change.
+   2: joltc's temp allocator is malloc. Keep it equal to shim-version in
+   joltc.shim. Also the one call that proves both libraries are loaded,
    since this one links libjoltc. */
 JOLTC_SHIM_API uint32_t joltc_shim_version(void)
 {
-    return 1;
+    return 2;
 }
 
 /* ------------------------------------------------------------ transforms */

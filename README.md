@@ -259,7 +259,7 @@ These are for the thread that steps the system, between updates.
 | `joltc_shim_contacts_drain [contacts ints floats max]` | Copies the oldest events out, in order, and takes them off the buffer. Returns the count; the rest stay for the next call. |
 | `joltc_shim_contacts_dropped [contacts]` | Events lost to a full buffer since the last call. |
 | `joltc_shim_contacts_destroy [system contacts]` | Takes the listener off and frees the buffer. Before the system is destroyed. |
-| `joltc_shim_version []` | The version of this contract, which goes up when a layout or a signature changes. `joltc.shim/available?` checks it. |
+| `joltc_shim_version []` | The version of the native build, which goes up when a layout or a signature changes, or when `libjoltc` is built differently in a way callers rely on. `joltc.shim/available?` checks it. |
 
 A drained event is five `int32` and seven `float`, which `joltc.shim` names `contact-ints` and `contact-floats` (and `transform-floats` for the seven of a transform, `contact-added` and `contact-removed` for the two types):
 
@@ -369,4 +369,6 @@ To move to another joltc: change `JOLTC_SHA` in `native/build.sh` and
 `:source-label` in the manifest, remove `native/joltc`, then
 `jolt native`, `jolt -M:gen` and `jolt test`. After any change to
 `native/`, run `jolt native` in a checkout you already built: jolt builds
-a missing library, not a stale one.
+a missing library, not a stale one. If the old library would no longer
+do, raise the version in `native/joltc_shim.c` and `joltc.shim`, and
+`load-libraries!` refuses it and says to rebuild.

@@ -7,6 +7,7 @@
   Freeing in the wrong order\") or a move comes out wrong."
   (:require [clojure.test :refer [deftest is]]
             [jolt.ffi :as ffi]
+            [joltc.shim :as shim]
             [joltc.ffi :as j]))
 
 (def ^:private threads 8)
@@ -66,6 +67,7 @@
       (ffi/read at j/JPH_Vec3))))
 
 (deftest characters-move-on-several-threads
+  (shim/load-libraries!)                       ; throws on a library too old for this, which would abort
   (is (j/JPH_Init))
   (with-open [arena (ffi/confined-arena)]
     ;; made on one thread: joltc's table of systems has no lock

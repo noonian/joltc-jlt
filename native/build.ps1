@@ -55,8 +55,10 @@ if (Test-Path $cache) {
   }
 }
 
+# ENABLE_SANITIZER makes joltc's temp allocator malloc, as build.sh explains
 Invoke-Checked cmake -S joltc -B joltc/build -G Ninja -DCMAKE_BUILD_TYPE=Release `
   "-DCMAKE_C_COMPILER=$cc" "-DCMAKE_CXX_COMPILER=$cxxPath" `
+  "-DCMAKE_CXX_FLAGS=$env:CXXFLAGS -DENABLE_SANITIZER" `
   -DJPH_BUILD_SHARED=ON -DJPH_SAMPLES=OFF -DJPH_TESTS=OFF `
   -DUSE_ASSERTS=OFF -DGENERATE_DEBUG_SYMBOLS=OFF | Out-Null
 Invoke-Checked cmake --build joltc/build

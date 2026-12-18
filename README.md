@@ -43,7 +43,7 @@ Ninja and LLVM's clang targeting MSVC, into `joltc.dll` and
 
 ```sh
 jolt native                       # by hand: git, cmake and a C++ compiler; a few minutes the first time
-jolt test                         # the struct layouts against what the C compiler measured
+jolt test                         # the struct layouts against what the C compiler measured, and characters on several threads
 jolt -A:examples -m falling-box   # a box dropped on a floor, printed
 jolt -A:raylib -m falling-boxes   # boxes tumbling in a window; needs raylib 6.0 installed
 ```
@@ -339,6 +339,14 @@ Things the header does not say, found by using it:
   does not mean "run the jobs on my thread".
 - **`JPH_Init` once per process**, before anything else, and
   `JPH_Shutdown` after the last system is gone.
+- **Characters in different systems can move on different threads.**
+  joltc passes its one temp allocator to every character's move. It is a
+  stack with no lock by default, and two threads on it abort the process
+  ("TempAllocator: Freeing in the wrong order"), so this build defines
+  `ENABLE_SANITIZER`, which in joltc's source only makes that allocator
+  `malloc`. A joltc built some other way needs a lock around the moves.
+  `JPH_PhysicsSystem_Update` uses the same allocator, and
+  `JPH_PhysicsSystem_Update2` takes one of yours.
 - **Nothing in the binding is `:blocking`.** A call that takes long
   (`JPH_PhysicsSystem_Update` on a large world) holds every other
   runtime thread off the garbage collector until it returns.

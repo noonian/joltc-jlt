@@ -38,4 +38,4 @@
                  :task (if (re-find #"^Windows" (System/getProperty "os.name"))
                          (shell "powershell -NoProfile -ExecutionPolicy Bypass -File native/build.ps1")
                          (shell "sh native/build.sh"))}
-         test "jolt -A:test -e \"(require 'joltc.layout-test 'clojure.test) (clojure.test/run-tests 'joltc.layout-test)\""}}
+         test "jolt -A:test -e \"(require 'joltc.layout-test 'joltc.threads-test 'clojure.test) (clojure.test/run-tests 'joltc.layout-test 'joltc.threads-test)\""}}

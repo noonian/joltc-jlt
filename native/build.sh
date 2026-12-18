@@ -38,8 +38,14 @@ if [ -f joltc/build/CMakeCache.txt ]; then
   fi
 fi
 
+# ENABLE_SANITIZER only makes joltc's one temp allocator malloc; it turns no
+# sanitizer on. By default that allocator is a stack with no lock, and every
+# character's move uses it, so moving characters on two threads, even in two
+# systems, aborted the process (test/joltc/threads_test.clj). Check that it
+# still does only this when JOLTC_SHA moves.
 cmake -S joltc -B joltc/build -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_C_COMPILER="$cc" -DCMAKE_CXX_COMPILER="$cxx_path" \
+  -DCMAKE_CXX_FLAGS="$CXXFLAGS -DENABLE_SANITIZER" \
   -DJPH_BUILD_SHARED=ON -DJPH_SAMPLES=OFF -DJPH_TESTS=OFF \
   -DUSE_ASSERTS=OFF -DGENERATE_DEBUG_SYMBOLS=OFF > /dev/null
 cmake --build joltc/build -j "$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
